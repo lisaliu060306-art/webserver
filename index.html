@@ -27,10 +27,21 @@
         }
         dialog::backdrop { background: rgba(0,0,0,.6); }
         body {
-            display: grid; place-items: center; padding: 24px 16px;
+            padding: 0 16px;
             background: #17301f conic-gradient(#1d3b27 25%, transparent 0 50%, #1d3b27 0 75%, transparent 0) 0 0 / 160px 160px;
         }
-        main { width: min(420px, 100%); }
+        main {
+            width: min(420px, 100%); min-height: 92vh; margin: 0 auto; padding: 24px 0;
+            display: flex; flex-direction: column; justify-content: center;
+        }
+        #devices { max-width: 900px; margin: 0 auto; padding: 32px 0 56px; }
+        #devices h2 { font-size: 32px; margin: 0 0 24px; }
+        #devices ol { list-style: none; display: flex; flex-wrap: wrap; gap: 16px; margin: 0 0 20px; padding: 0; }
+        #devices li { flex: 1 1 240px; padding: 20px; color: #17301f; background: #f4f1e4; border-radius: 8px; line-height: 1.45; }
+        #devices li b { display: block; margin-bottom: 6px; font: bold 20px Georgia, serif; }
+        #devices p { max-width: 640px; margin: 0 auto; line-height: 1.5; }
+        code { padding: 2px 6px; background: #dcebd9; border-radius: 4px; font-size: 15px; overflow-wrap: anywhere; }
+        #not-running a { color: #17301f; }
         .pieces { font-size: 64px; line-height: 1; }
         .pieces .w { color: #fff; }
         .pieces .b { color: #0b0b0b; -webkit-text-stroke: 2px #f4f1e4; paint-order: stroke fill; }
@@ -61,6 +72,24 @@
         <p id="message" role="status"></p>
     </main>
 
+    <section id="devices">
+        <h2>How two devices work</h2>
+        <ol>
+            <li><b>One computer hosts</b>It runs the game and keeps the board. Only this computer needs the game files.</li>
+            <li><b>Send the link</b>Choose “Play on two devices”, pick a color, and send the link to the other player.</li>
+            <li><b>They tap and play</b>The board opens in their browser, with nothing to install. Moves appear on both screens within about 2 seconds.</li>
+        </ol>
+        <p>Both devices need to be on the same Wi-Fi, and the host computer has to stay awake. Anyone else who opens the link can watch.</p>
+    </section>
+
+    <dialog id="not-running">
+        <h2>Start the game first</h2>
+        <p>This page needs the game server running on this computer.</p>
+        <p>On a Mac, double-click <code>start.command</code> in the game folder. Or run <code>python3 server.py</code> in that folder.</p>
+        <p><a id="try-anyway" href="#">It is running, open the game</a></p>
+        <button class="close">Back</button>
+    </dialog>
+
     <dialog id="online">
         <h2>Choose your color</h2>
         <p>The other player gets the other one. White moves first.</p>
@@ -85,14 +114,38 @@
     </dialog>
 
     <script>
+        // Opened by double-clicking the file: the game itself lives on the server
+        const openedAsFile = location.protocol === "file:";
+        const server = "http://localhost:8000";
+
+        async function goToServer(play) {
+            const url = `${server}/?play=${play}`;
+            try {
+                await fetch(server, {mode: "no-cors"});
+                location.href = url;
+            } catch (err) {
+                document.getElementById("try-anyway").href = url;
+                document.getElementById("not-running").showModal();
+            }
+        }
+
+        if (openedAsFile) {
+            document.querySelector(".menu [data-mode=local]").onclick = ()=>goToServer("local");
+            document.querySelector("[data-open=online]").onclick = ()=>goToServer("online");
+        }
+
         document.querySelectorAll("[data-open]").forEach(button=>{
-            button.addEventListener("click", ()=>document.getElementById(button.dataset.open).showModal());
+            button.addEventListener("click", ()=>{
+                if (openedAsFile && button.dataset.open === "online") return;
+                document.getElementById(button.dataset.open).showModal();
+            });
         });
         document.querySelectorAll(".close").forEach(button=>{
             button.addEventListener("click", ()=>button.closest("dialog").close());
         });
         document.querySelectorAll("[data-mode]").forEach(button=>{
             button.addEventListener("click", async ()=>{
+                if (openedAsFile) return;
                 try {
                     const res = await fetch("/games", {
                         method:"POST",
@@ -108,6 +161,14 @@
                 }
             });
         });
+
+        // Arriving from the double-clicked page: carry on with the button they chose
+        const play = new URLSearchParams(location.search).get("play");
+        if (!openedAsFile && play) {
+            history.replaceState(null, "", "/");
+            if (play === "local") document.querySelector(".menu [data-mode=local]").click();
+            if (play === "online") document.getElementById("online").showModal();
+        }
     </script>
 </body>
 </html>

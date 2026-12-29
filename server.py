@@ -1,9 +1,11 @@
 import secrets
 import socket
 import time
-from threading import Lock
+import webbrowser
+from pathlib import Path
+from threading import Lock, Timer
 
-from flask import Flask, jsonify, request, render_template
+from flask import Flask, jsonify, request, render_template, send_file
 from chess import Board, Color, PROMOTIONS, find_piece_in_pos, other_color
 #x = 2
 app = Flask(__name__)
@@ -82,7 +84,8 @@ def invite_link(game_id):
 
 @app.route("/")
 def index():
-    return render_template("home.html")  # Serve HTML from templates folder
+    # index.html sits next to this file so it can also be opened by double-clicking
+    return send_file(Path(__file__).with_name("index.html"))
 
 @app.route("/game/<game_id>")
 def game_page(game_id):
@@ -200,6 +203,8 @@ if __name__ == "__main__":
     print(f"\nPlay on this computer:  http://localhost:{PORT}")
     if network_address():
         print(f"Other devices on your Wi-Fi:  http://{network_address()}:{PORT}\n")
+    # Open the page once the server has had a moment to start
+    Timer(1, webbrowser.open, [f"http://localhost:{PORT}"]).start()
     # 0.0.0.0 lets other devices connect. Keep debug off: it is unsafe to share
     app.run(host="0.0.0.0", port=PORT, debug=False)
 

@@ -1,70 +1,125 @@
-# Chess Game
+<div align="center">
 
-A two-player chess game that runs in your browser, built with Python and Flask.
-Play on one screen, or on two devices connected to the same Wi-Fi.
+![Chess Game: two players, one board, any browser](docs/banner.png)
 
-| Main menu | Game |
-| --- | --- |
-| ![Main menu with buttons for one device, two devices and how to play](docs/menu.png) | ![Chess board with a knight selected and its legal moves marked](docs/game.png) |
+![Python 3](https://img.shields.io/badge/Python-3-6da36f?style=for-the-badge&logo=python&logoColor=white)
+![Flask](https://img.shields.io/badge/Flask-web_server-24482f?style=for-the-badge&logo=flask&logoColor=white)
+![Players](https://img.shields.io/badge/Players-2-ffd95a?style=for-the-badge)
 
-## Start the game
+**Play chess with a friend, on one screen or two.**<br>
+Made from scratch in Python, with every legal move worked out for you.
 
-You need Python 3 and Git.
+[Start playing](#-start-playing) · [Two devices](#-two-devices) · [Features](#-features) · [Help](#-help)
 
-```
+</div>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/menu.png" alt="Main menu with buttons for one device, two devices and how to play"></td>
+    <td width="50%"><img src="docs/game.png" alt="Chess board with a knight selected and its legal moves marked"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Choose how to play</b></td>
+    <td align="center"><b>See every legal move</b></td>
+  </tr>
+</table>
+
+## ♟ Start playing
+
+You need [Python 3](https://www.python.org/downloads/) and Git. **Get the game once:**
+
+```bash
 git clone -b two-device-play https://github.com/lisaliu060306-art/webserver.git
-cd webserver
-python3 -m pip install -r requirements.txt
-python3 server.py
 ```
 
-Open http://localhost:8000 and choose how to play. Press Ctrl+C in the terminal to stop.
+**Then start it whenever you want to play:**
 
-### One device
+| On a Mac | On any computer |
+| --- | --- |
+| Double-click **`start.command`** in the `webserver` folder. The first time takes a little longer. | In the `webserver` folder, run `python3 -m pip install -r requirements.txt` once, then `python3 server.py` |
 
-Choose **Play on this device** and take turns on the same screen.
+The game opens in your browser at **http://localhost:8000**. Press <kbd>Ctrl</kbd> + <kbd>C</kbd> in the terminal to stop it.
 
-### Two devices
+> [!TIP]
+> You can also double-click **`index.html`**. Its buttons take you to the game while the server is running.
 
-1. Choose **Play on two devices** and pick a color.
+## ♜ Two devices
+
+One computer hosts the game. The other player only needs a browser.
+
+```mermaid
+flowchart LR
+    A["♔ Your computer<br/>runs the game"] <-->|same Wi-Fi| B["♚ Their phone or computer<br/>opens your link"]
+```
+
+1. On the host computer, choose **Play on two devices** and pick a color.
 2. Send the invite link to the other player.
-3. They open it in their browser. They don't need to install anything.
+3. They open it and get the other color. Each move shows up on both screens within about 2 seconds.
 
-Only one person runs the server, and both devices must be on the same Wi-Fi.
-Anyone else who opens the link can watch.
+Each player can only move their own pieces, and anyone else who opens the link can watch.
 
-## Features
+## ♛ Features
 
-- Shows the legal moves of the piece you click
-- Castling, en passant and pawn promotion
-- Check, checkmate, stalemate, and a draw when too few pieces are left
-- Captured pieces and the last move are shown
-- Each player can only move their own color, and black sees the board from their own side
+| | |
+| --- | --- |
+| 🎯 **Move hints** | Dots for moves, rings for captures |
+| 🏰 **Full special moves** | Castling, en passant and pawn promotion |
+| 👑 **Knows when it's over** | Check, checkmate, stalemate, and a draw when too few pieces are left |
+| 🔄 **Your side of the board** | On two devices, black sees the board from black's side |
+| 📱 **Phone friendly** | The board fits small screens |
+| ⚔️ **Captured pieces** | Shown above and below the board, with the last move highlighted |
 
-## If something goes wrong
+## ♞ Help
 
-- **The invite link does not open:** check that both devices are on the same Wi-Fi. If your
-  computer asks about incoming connections, choose Allow. School and public Wi-Fi often block
-  devices from reaching each other, so try a phone hotspot.
-- **"This game no longer exists":** games are kept in memory, so stopping the server ends them.
-  Start a new one from the main menu.
-- **"Address already in use":** another copy of the server is running. Stop it first.
+<details>
+<summary><b>The invite link does not open</b></summary>
 
-## Files
+- Check that both devices are on the same Wi-Fi.
+- If your computer asks about incoming connections, choose **Allow**.
+- School and public Wi-Fi often block devices from reaching each other. Try a phone hotspot.
+
+</details>
+
+<details>
+<summary><b>My Mac will not open start.command</b></summary>
+
+This can happen if you downloaded a ZIP instead of using `git clone`. Open Terminal in the game folder and run `bash start.command`.
+
+</details>
+
+<details>
+<summary><b>"This game no longer exists"</b></summary>
+
+Games end when the server stops. Start a new one from the main menu.
+
+</details>
+
+<details>
+<summary><b>"Address already in use"</b></summary>
+
+Another copy of the game is already running. Stop it first.
+
+</details>
+
+## ♝ What's inside
 
 ```
+index.html            Main menu
+templates/chess.html  Game board
 server.py             Web server: games, players and moves
 chess.py              Chess rules
-templates/home.html   Main menu
-templates/chess.html  Game page
-test_chess.py         Tests
+start.command         Double-click to start on a Mac
+test_chess.py         Tests (python3 -m unittest)
 add.html              Old practice page, not used by the game
 ```
 
-Run the tests with `python3 -m unittest`.
+## ♙ Ideas for later
 
-## Not included yet
+- [ ] A computer opponent
+- [ ] Playing over the internet
+- [ ] Draws by threefold repetition and the 50-move rule
 
-- A computer opponent
-- Draws by threefold repetition or the 50-move rule
-- Playing over the internet
+<div align="center">
+<br>
+<b>♔ Your move. ♚</b>
+</div>
