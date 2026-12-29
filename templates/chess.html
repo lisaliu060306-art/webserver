@@ -91,7 +91,10 @@
     <title>Chess Game</title>
     <style>
         body { font-family: Arial, sans-serif; }
-        h1 { text-align: center; }
+        h1, h2, #message, #controls { text-align: center; }
+        #message { min-height: 1.4em; color: #b00020; }
+        #controls button { font-size: 16px; padding: 8px 16px; cursor: pointer; }
+        #promotion button { font-size: 36px; margin: 0 4px; cursor: pointer; }
 
         table.chessboard {
             border-collapse: collapse;
@@ -110,15 +113,26 @@
         table.chessboard .white { background-color: #fff; }
         table.chessboard .black { background-color: #90EE90; }
         table.chessboard .highlight { background-color: #FFD700; } /* yellow for legal moves */
+        table.chessboard .selected { background-color: #87CEFA; }
+        table.chessboard .in-check { background-color: #FF7F7F; }
     </style>
 </head>
 <body>
     <h1>Chess Game</h1>
     <h2 id="turn">Loading...</h2>
+    <p id="message" role="status"></p>
     <table class="chessboard"></table>
+    <div id="controls"><button id="new-game">New game</button></div>
+
+    <dialog id="promotion">
+        <p>Promote your pawn to:</p>
+        <div id="promotion-choices"></div>
+    </dialog>
 
     <script>
         const table = document.querySelector(".chessboard");
+        const message = document.getElementById("message");
+        const promotionDialog = document.getElementById("promotion");
         let boardState = null;
         let selectedPiece = null;
         let legalMoves = [];
@@ -140,12 +154,21 @@
             return [row, col];
         }
 
+        // Text above the board
+        function statusText() {
+            const turn = boardState.turn;
+            const other = turn === "white" ? "Black" : "White";
+            if (boardState.status === "checkmate") return `Checkmate! ${other} wins`;
+            if (boardState.status === "stalemate") return "Stalemate! It's a draw";
+            if (boardState.status === "draw") return "Draw: not enough pieces left to checkmate";
+            return `Turn: ${turn}` + (boardState.status === "check" ? " (in check!)" : "");
+        }
+
         // Render board
         function renderBoard() {
             table.innerHTML = "";
             const size = 8;
-            const turnText = boardState ? `Turn: ${boardState.turn}` : "Loading...";
-            document.getElementById("turn").textContent = turnText;
+            document.getElementById("turn").textContent = statusText();
 
             // Prepare empty 8x8 grid
             const grid = Array.from({length:8},()=>Array(8).fill(null));
@@ -153,6 +176,11 @@
                 const [row,col] = squareToIndex(p.square);
                 grid[row][col] = pieceUnicode[p.type][p.color];
             });
+
+            // Square of the king that is in check, if any
+            const inCheck = ["check", "checkmate"].includes(boardState.status);
+            const king = boardState.pieces.find(p=>p.type==="King" && p.color===boardState.turn);
+            const checkedKing = inCheck ? king.square : null;
 
             for(let row=0; row<size; row++){
                 const tr = document.createElement("tr");
@@ -168,6 +196,12 @@
                     if (legalMoves.includes(td.dataset.square)) {
                         td.classList.add("highlight");
                     }
+                    if (selectedPiece === td.dataset.square) {
+                        td.classList.add("selected");
+                    }
+                    if (td.dataset.square === checkedKing) {
+                        td.classList.add("in-check");
+                    }
 
                     td.textContent = grid[row][col] || "";
                     td.addEventListener("click", cellClick);
@@ -179,70 +213,107 @@
 
         // Fetch board from server
         async function fetchBoard() {
-            const res = await fetch("/state");
-            boardState = await res.json();
+            let newState;
+            try {
+                const res = await fetch("/state");
+                if (!res.ok) throw new Error(`Server error ${res.status}`);
+                newState = await res.json();
+            } catch (err) {
+                message.textContent = "Cannot reach the server. Is server.py running?";
+                return;
+            }
+            if (message.textContent.startsWith("Cannot reach")) message.textContent = "";
+            // Only redraw when something changed, so a refresh never interrupts a click
+            if (JSON.stringify(newState) === JSON.stringify(boardState)) return;
+            boardState = newState;
+            clearSelection();
             renderBoard();
         }
 
-        // Send move to server
-        async function sendMove(from,to) {
-            const res = await fetch("/move", {
-                method:"POST",
-                headers: {"Content-Type":"application/json"},
-                body: JSON.stringify({from,to})
-            });
-            const data = await res.json();
-            if(data.error){
-                alert(data.error);
+        function clearSelection() {
+            selectedPiece = null;
+            legalMoves = [];
+            if (promotionDialog.open) promotionDialog.close();
+        }
+
+        // Send JSON to the server, then show the new board
+        async function post(url, body) {
+            message.textContent = "";
+            try {
+                const res = await fetch(url, {
+                    method:"POST",
+                    headers: {"Content-Type":"application/json"},
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json();
+                if(data.error) message.textContent = data.error;
+            } catch (err) {
+                message.textContent = "Cannot reach the server. Is server.py running?";
+                return;
             }
             await fetchBoard();
+        }
+
+        // Ask which piece a pawn should become, then send the move
+        function askPromotion(from, to, color) {
+            const choices = document.getElementById("promotion-choices");
+            choices.innerHTML = "";
+            ["Queen","Rook","Bishop","Knight"].forEach(type=>{
+                const button = document.createElement("button");
+                button.textContent = pieceUnicode[type][color];
+                button.title = type;
+                button.setAttribute("aria-label", type);
+                button.addEventListener("click", ()=>{
+                    promotionDialog.close();
+                    post("/move", {from, to, promotion: type});
+                });
+                choices.appendChild(button);
+            });
+            promotionDialog.showModal();
         }
 
         // Handle cell click
         function cellClick(e){
             const sq = e.currentTarget.dataset.square;
+            message.textContent = "";
 
             // If already selected a piece and clicked a legal move -> move
             if(selectedPiece && legalMoves.includes(sq)){
-                sendMove(selectedPiece, sq);
-                selectedPiece = null;
-                legalMoves = [];
+                const from = selectedPiece;
+                const mover = boardState.pieces.find(p=>p.square===from);
+                clearSelection();
+                renderBoard();
+                if (mover.type === "Pawn" && (sq[1] === "8" || sq[1] === "1")) {
+                    askPromotion(from, sq, mover.color);
+                } else {
+                    post("/move", {from, to: sq});
+                }
                 return;
             }
 
             // Otherwise, select piece if it is current player's turn
             const piece = boardState.pieces.find(p=>p.square===sq);
-            if(!piece) {
-                selectedPiece = null;
-                legalMoves = [];
-                renderBoard();
-                return;
+            if(!piece || sq === selectedPiece) {
+                clearSelection();
+            } else if(piece.color !== boardState.turn){
+                clearSelection();
+                message.textContent = "Not your turn!";
+            } else {
+                selectedPiece = sq;
+                legalMoves = piece.moves; // legal moves come from the server
             }
-
-            if(piece.color !== boardState.turn.toLowerCase()){
-                alert("Not your turn!");
-                return;
-            }
-
-            selectedPiece = sq;
-            legalMoves = piece.moves || []; // moves from server are not sent in current state
-            // To get legal moves, fetch from server? For now, let's compute locally:
-            // We'll request moves from server by using the current board and selected piece
-
-            // Quick hack: highlight all possible moves from board.pieces
-            const dummyMoves = piece.moves; // Not available; will do approximation
-            legalMoves = []; // We'll rely on client-side selection after sending to /move
             renderBoard();
         }
+
+        document.getElementById("new-game").addEventListener("click", ()=>{
+            if (confirm("Start a new game?")) post("/new", {});
+        });
 
         // Initial load
         fetchBoard();
 
         // Refresh every 2 seconds for opponent moves
         setInterval(fetchBoard,2000);
-        if(selectedPiece && legalMoves.includes(td.dataset.square)){
-        td.classList.add("highlight");
-        }
     </script>
 </body>
 </html>

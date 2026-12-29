@@ -15,8 +15,11 @@ Features:
 ## 🧠 Project Structure
 webserver/
 ├── server.py         # Main Python server script
-├── chess.py          # Optional logic for chess interactions
-├── chess.html        # HTML page served by the server
+├── chess.py          # Chess rules (moves, check, checkmate, castling...)
+├── templates/
+│   └── chess.html    # Chess board page served by the server
+├── test_chess.py     # Tests for the chess rules and the server
+├── requirements.txt  # Python packages to install
 ├── add.html          # HTML page for add functionality
 └── __pycache__/      # Python cache directory
 ## 🚀 About
@@ -35,11 +38,16 @@ Clone the repository:
 - git clone https://github.com/lisaliu060306-art/webserver.git
 Navigate into the project:
 - cd webserver
+Install Flask:
+- python3 -m pip install -r requirements.txt
 Run the server:
 - python3 server.py
 Open your browser and go to:
 - http://localhost:8000
-You should see the HTML pages served when navigating to the appropriate routes.
+You should see the chess board. Click a piece to see its legal moves, then click a yellow square to move.
+Two players take turns on the same board.
+Run the tests:
+- python3 -m unittest
 
 ## 🧩 Technologies Used
 Python – server logic

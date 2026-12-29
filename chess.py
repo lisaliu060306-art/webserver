@@ -1,3 +1,5 @@
+from __future__ import annotations  # lets Board mention Color before it is defined
+
 from enum import Enum
 import sys
 
@@ -6,19 +8,16 @@ class Board:
         self.squares = []
         self.pieces = []
 
-        self.position = 1
+        # Square a pawn just skipped with a two-step move (en passant target)
+        self.en_passant = None
+
         char_arr = ["A", "B", "C", "D", "E", "F", "G", "H"]
-        for col in range(8, 0, -1):    
-            for row in char_arr:
+        for col in range(8, 0, -1):
+            for i, row in enumerate(char_arr):
                 number = f"{row}{col}"
-                if (self.position % 2 == 0):
-                    self.col = "white"
-                else:
-                    self.col = "black" 
-                # print(f"Creating Square with color {self.col} and numner = {number}")
-                self.position += 1
-                square = Square(self.col, number)
-                self.squares.append(square)
+                # A1 is a dark square, and colors alternate along rows and columns
+                color = "white" if (i + col) % 2 == 0 else "black"
+                self.squares.append(Square(color, number))
         if fill_pieces == True:
             for c in Color:
                 # create pawns 
@@ -41,14 +40,44 @@ class Board:
     """Check if the squares are empty"""
     def is_empty (self, square):
         return self.piece_at(square) is None
-    def move_piece (self, piece, target_square):
+    def captured_by (self, piece, target_square):
+        """
+        Returns the piece that would be captured by this move, or None.
+        En passant is the only capture where that piece is not on the target square.
+        """
+        if (isinstance(piece, Pawn) and target_square == self.en_passant
+                and target_square[0] != piece.square[0]):
+            return self.piece_at(f"{target_square[0]}{piece.square[1]}")
+        return self.piece_at(target_square)
+
+    def move_piece (self, piece, target_square, promotion="Queen"):
         """
         Moves a piece to a target square, and capture the piece if there is any
         """
-        captured = self.piece_at(target_square)
+        start_square = piece.square
+        captured = self.captured_by(piece, target_square)
         if captured:
             self.pieces.remove(captured)
         piece.square = target_square
+        piece.has_moved = True
+
+        """
+        Castling: the king moves two squares, so bring the rook over too
+        """
+        if isinstance(piece, King) and abs(ord(target_square[0]) - ord(start_square[0])) == 2:
+            row = start_square[1]
+            rook_from, rook_to = ("H", "F") if target_square[0] == "G" else ("A", "D")
+            rook = self.piece_at(f"{rook_from}{row}")
+            rook.square = f"{rook_to}{row}"
+            rook.has_moved = True
+
+        """
+        Remember the skipped square after a two-step pawn move (for one turn only)
+        """
+        self.en_passant = None
+        if isinstance(piece, Pawn) and abs(int(target_square[1]) - int(start_square[1])) == 2:
+            middle_row = (int(target_square[1]) + int(start_square[1])) // 2
+            self.en_passant = f"{target_square[0]}{middle_row}"
 
         """
         Pawn promotion
@@ -56,85 +85,73 @@ class Board:
         if isinstance (piece, Pawn):
             last_rank = "8" if piece.color == Color.W else "1"
             if target_square[1] == last_rank:
-                new_piece = Queen (piece.color, target_square)
+                new_piece = PROMOTIONS[promotion](piece.color, target_square)
+                new_piece.has_moved = True
                 self.pieces.remove(piece)
                 self.pieces.append(new_piece)
-                print(f"Pawn now promoted to Queen at {target_square}")
 
     def puts_in_check (self, piece, target_square):
+        """
+        Tries a move, checks if it leaves the player's own king in check, and undoes it
+        """
         original_square = piece.square
-        captured = self.piece_at(target_square)
-        if captured:
-            self.pieces.remove(captured)
+        original_pieces = self.pieces
+        captured = self.captured_by(piece, target_square)
+        self.pieces = [p for p in original_pieces if p is not captured]
         piece.square = target_square
         in_check = self.is_in_check(piece.color)
         piece.square = original_square
-        if captured:
-            self.pieces.append(captured)
+        self.pieces = original_pieces
         return in_check
 
+    def is_attacked (self, square, by_color: Color):
+        """Check if any piece of by_color could capture on this square"""
+        return any(square in p.attacks(self) for p in self.pieces if p.color == by_color)
 
-    
-        # king = None
-        # for piece in self.pieces:
-        #     if isinstance(piece, King) and piece.color == color:
-        #         king = piece
-        #         break
-        # king_pos = king.square
-        # for piece in self.pieces:
-        #     if piece.color != color:
-        #         if king_pos in piece.moves(self):
-        #             return True
-        # return False
     def is_in_check(self, color: Color):
-        king = None
         for piece in self.pieces:
             if isinstance(piece, King) and piece.color == color:
-                king = piece
-                break
-        king_pos = king.square
-        print(f"Checking if the {color.name} king at {king_pos} is in check...")
-        for piece in self.pieces:
-            if piece.color != color:
-                if isinstance(piece, King):
-                    continue  # <- skip enemy kings to avoid recursion
-                if king_pos in piece.moves(self):
-                    print(f"King is in check from {piece.__class__.__name__} at {piece.square}")
-                    return True
+                return self.is_attacked(piece.square, other_color(color))
         return False
 
-    def checkmate(self, color: Color) -> bool:
-        # if not self.is_in_check(color):
-        #     return False
-        for p in self.pieces:
-            if p.color == color:
-                for move in p.moves(self):
-                    original_sq = p.square
-                    captured = self.piece_at(move)
-                    self.move_piece(p, move)
-                    # If the king is no longer in check after the move
-                    if not self.is_in_check(color):
-                        # Undo move
-                        p.square = original_sq
-                        if captured:
-                            self.pieces.append(captured)
-                        return False
-                    # Undo move if it did not help
-                    p.square = original_sq
-                    if captured:
-                        self.pieces.append(captured)
-        #No escape move checkmate!
-        return True
-    
+    def legal_moves (self, piece):
+        """The moves of a piece that do not leave its own king in check"""
+        return [sq for sq in piece.moves(self) if not self.puts_in_check(piece, sq)]
 
+    def has_legal_move (self, color: Color):
+        return any(self.legal_moves(p) for p in self.pieces if p.color == color)
+
+    def checkmate(self, color: Color) -> bool:
+        return self.is_in_check(color) and not self.has_legal_move(color)
+
+    def stalemate(self, color: Color) -> bool:
+        return not self.is_in_check(color) and not self.has_legal_move(color)
+
+    def insufficient_material(self) -> bool:
+        """King against king, or king against king and one bishop or knight"""
+        others = [p for p in self.pieces if not isinstance(p, King)]
+        return not others or (len(others) == 1 and isinstance(others[0], (Bishop, Knight)))
+
+    def game_status(self, color: Color) -> str:
+        """
+        Status for the player whose turn it is:
+        "checkmate", "stalemate", "draw", "check" or "playing"
+        """
+        in_check = self.is_in_check(color)
+        if not self.has_legal_move(color):
+            return "checkmate" if in_check else "stalemate"
+        if self.insufficient_material():
+            return "draw"
+        return "check" if in_check else "playing"
 
     def assert_game_status(self, color: Color):
-         if self.is_in_check(color):
+        status = self.game_status(color)
+        if status == "check":
             print(f"{assert_check.RED.value}{color.value} king is in CHECK!{assert_check.RESET.value}")
-         if self.checkmate(color):
+        elif status == "checkmate":
             print(f"{assert_check.RED.value}{color.value} king is in CHECKMATE!{assert_check.RESET.value}")
-        
-        
+
+
 class assert_check(Enum):
     RED = "\033[91m"
     RESET = "\033[0m"            
@@ -237,6 +254,7 @@ class Piece:
     def __init__(self, color, square):
         self.color = color
         self.square = square
+        self.has_moved = False  # castling needs a king and rook that never moved
 
     def multi_sq(self, start_square,directions,board):
         """
@@ -272,6 +290,9 @@ class Piece:
     
     def moves (self,board):
         raise NotImplementedError
+    def attacks (self,board):
+        """Squares this piece could capture on. Same as moves, except for pawns and kings"""
+        return self.moves(board)
     def __str__(self):
         return (f"[{self.color.name}] {self.__class__.__name__} at {self.square}")
     
@@ -295,22 +316,29 @@ class Pawn(Piece):
         except ChessError:
             pass
         """
-        Capture diagonally
+        Capture diagonally, including en passant
         """
+        for diag in self.attacks(board):
+            piece = board.piece_at(diag)
+            if piece is not None and piece.color != self.color:
+                moves.append(diag)
+            elif piece is None and diag == board.en_passant:
+                # Only a pawn standing beside the one that just moved can take it
+                beside = board.piece_at(f"{diag[0]}{self.square[1]}")
+                if isinstance(beside, Pawn) and beside.color != self.color:
+                    moves.append(diag)
+        return moves
+
+    def attacks (self,board):
+        squares = []
         diag_dir = [Direction.NORTHEAST,Direction.NORTHWEST] if self.color == Color.W else [Direction.SOUTHEAST,Direction.SOUTHWEST]
-        """
-        Loop over every direction to capture
-        """
         for d in diag_dir:
             try:
-                diag = next_square(self.square,d)
-                piece = board.piece_at(diag)
-                if piece is not None and piece.color != self.color:
-                    moves.append(diag)
+                squares.append(next_square(self.square,d))
             except ChessError:
                 continue
-        return moves
-    
+        return squares
+
 class Rook(Piece):
     def moves (self,board):
         # moves=[]
@@ -335,24 +363,43 @@ class Queen(Piece):
         return self.multi_sq(self.square, [Direction.NORTH, Direction.EAST, Direction.WEST, Direction.SOUTH,Direction.SOUTHEAST, Direction.SOUTHWEST, Direction.NORTHWEST, Direction.NORTHEAST],board)
     
 class King (Piece):
-    def moves(self, board):
-        move = []
+    def attacks(self, board):
+        squares = []
         for direction in Direction:
             try:
-                sq = next_square(self.square, direction)
-                piece = board.piece_at(sq)
-                # Cannot capture own piece
-                if piece and piece.color == self.color:
-                    continue
-                # Cannot move into check
-                if board.puts_in_check(self, sq):
-                    continue
-                move.append(sq)
+                squares.append(next_square(self.square, direction))
             except ChessError:
                 continue
+        return squares
+
+    def moves(self, board):
+        move = []
+        for sq in self.attacks(board):
+            piece = board.piece_at(sq)
+            # Cannot capture own piece
+            if piece is None or piece.color != self.color:
+                move.append(sq)
+        return move + self.castling_moves(board)
+
+    def castling_moves(self, board):
+        row = "1" if self.color == Color.W else "8"
+        if self.has_moved or self.square != f"E{row}" or board.is_in_check(self.color):
+            return []
+        move = []
+        # rook column, columns that must be empty, column the king passes, column it lands on
+        for rook_col, empty, passes, lands in [("H", "FG", "F", "G"), ("A", "BCD", "D", "C")]:
+            rook = board.piece_at(f"{rook_col}{row}")
+            if not isinstance(rook, Rook) or rook.color != self.color or rook.has_moved:
+                continue
+            if not all(board.is_empty(f"{c}{row}") for c in empty):
+                continue
+            # The king cannot pass through an attacked square
+            if board.is_attacked(f"{passes}{row}", other_color(self.color)):
+                continue
+            move.append(f"{lands}{row}")
         return move
-        
-    
+
+
 class Knight (Piece):
     def moves (self,board):
         move = []
@@ -369,8 +416,16 @@ class Knight (Piece):
                     raise ChessError
             except ChessError:
                 continue
-            move.append(f"{new_letter}{new_num}")
+            new_square = f"{new_letter}{new_num}"
+            piece = board.piece_at(new_square)
+            # Cannot capture own piece
+            if piece is None or piece.color != self.color:
+                move.append(new_square)
         return move
+
+
+# Pieces a pawn can become when it reaches the last row
+PROMOTIONS = {"Queen": Queen, "Rook": Rook, "Bishop": Bishop, "Knight": Knight}
 
 
 # N = Direction.NORTH
@@ -442,6 +497,7 @@ def test_check_mate_2_rooks():
     b.pieces.append(Rook(Color.W, "B8"))
     b.pieces.append(Rook(Color.W, "H2"))
     b.pieces.append(Bishop(Color.W, "H8"))
+    chm = None
     if(b.checkmate(Color.B)):
         chm = "A1"
     # b.assert_game_status(Color.B)
@@ -476,7 +532,7 @@ def test1():
         if pm.color != current_player:
             print(f"That's not your piece! It is {current_player.name}'s move now.")
             continue
-        possible_moves = pm.moves(b)
+        possible_moves = b.legal_moves(pm)
         print(possible_moves)
         if not possible_moves:
             print("No legal moves for this piece. Try again!")
@@ -485,9 +541,6 @@ def test1():
         np = input("Where do you want to move? ").upper()
         if np not in possible_moves:
             print("Illegal move. Try again!")
-            continue
-        if b.puts_in_check(pm,np):
-            print("Illegal move: cannot put your king in check!")
             continue
         # for i in range(1, 11):
         #     sys.stdout.write("\x1b[1A\x1b[2K")  
@@ -503,6 +556,9 @@ def test1():
             winner = other_color(current_player)
             print(f"{current_player.name} is checkmated.{winner.name} WINS!")
             print("GAME OVER")
+            break
+        if b.game_status(current_player) in ("stalemate", "draw"):
+            print("It is a draw. GAME OVER")
             break
 
 def test2():

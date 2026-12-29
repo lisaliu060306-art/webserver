@@ -1,10 +1,16 @@
+from threading import Lock
+
 from flask import Flask, jsonify, request, render_template
-from chess import Board, Color, find_piece_in_pos, other_color
+from chess import Board, Color, PROMOTIONS, find_piece_in_pos, other_color
 #x = 2
 app = Flask(__name__)
 
 board = Board()
 current_turn = Color.W.value  # 'white'
+# Flask answers requests in parallel, so only one may use the board at a time
+board_lock = Lock()
+
+GAME_OVER = ("checkmate", "stalemate", "draw")
 
 @app.route("/")
 def index():
@@ -12,39 +18,57 @@ def index():
 
 @app.route("/state")
 def state():
-    pieces_list = []
-    for p in board.pieces:
-        pieces_list.append({
-            "type": p.__class__.__name__,
-            "color": p.color.value,
-            "square": p.square
-        })
-    return jsonify({"pieces": pieces_list, "turn": current_turn})
+    with board_lock:
+        status = board.game_status(Color(current_turn))
+        pieces_list = []
+        for p in board.pieces:
+            can_move = p.color.value == current_turn and status not in GAME_OVER
+            pieces_list.append({
+                "type": p.__class__.__name__,
+                "color": p.color.value,
+                "square": p.square,
+                "moves": board.legal_moves(p) if can_move else []
+            })
+        return jsonify({"pieces": pieces_list, "turn": current_turn, "status": status})
 
 @app.route("/move", methods=["POST"])
 def move():
     global current_turn
-    data = request.get_json()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Send a move as JSON"}), 400
     frm = data.get("from")
     to = data.get("to")
+    promotion = data.get("promotion") or "Queen"
+    if not isinstance(promotion, str) or promotion not in PROMOTIONS:
+        return jsonify({"error": "A pawn cannot become that piece"}), 400
 
-    piece = find_piece_in_pos(board, frm)
-    if not piece:
-        return jsonify({"error": f"No piece at {frm}"})
-    if piece.color.value != current_turn:
-        return jsonify({"error": f"Not your turn!"})
+    with board_lock:
+        if board.game_status(Color(current_turn)) in GAME_OVER:
+            return jsonify({"error": "The game is over"})
+        piece = find_piece_in_pos(board, frm)
+        if not piece:
+            return jsonify({"error": f"No piece at {frm}"})
+        if piece.color.value != current_turn:
+            return jsonify({"error": "Not your turn!"})
+        if to not in board.legal_moves(piece):
+            return jsonify({"error": "Illegal move!"})
 
-    legal_moves = piece.moves(board)
-    if to not in legal_moves:
-        return jsonify({"error": "Illegal move!"})
-
-    board.move_piece(piece, to)
-    current_turn = other_color(piece.color).value
+        board.move_piece(piece, to, promotion)
+        current_turn = other_color(piece.color).value
 
     return jsonify({"success": True})
 
+@app.route("/new", methods=["POST"])
+def new_game():
+    global board, current_turn
+    with board_lock:
+        board = Board()
+        current_turn = Color.W.value
+    return jsonify({"success": True})
+
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=True, port=8000)
 
 # from datetime import date
 # from datetime import datetime
