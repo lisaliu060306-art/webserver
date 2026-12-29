@@ -17,7 +17,8 @@ webserver/
 ├── server.py         # Main Python server script
 ├── chess.py          # Chess rules (moves, check, checkmate, castling...)
 ├── templates/
-│   └── chess.html    # Chess board page served by the server
+│   ├── home.html     # Start page: one device or two devices
+│   └── chess.html    # Chess board page
 ├── test_chess.py     # Tests for the chess rules and the server
 ├── requirements.txt  # Python packages to install
 ├── add.html          # HTML page for add functionality
@@ -45,7 +46,8 @@ Run the server:
 Open your browser and go to:
 - http://localhost:8000
 You should see the chess board. Click a piece to see its legal moves, then click a yellow square to move.
-Two players take turns on the same board.
+- One device: both players take turns on the same screen.
+- Two devices: one player runs the server and sends the invite link. The other player opens it on the same Wi-Fi, with nothing to install.
 Run the tests:
 - python3 -m unittest
 

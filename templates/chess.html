@@ -88,12 +88,16 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Chess Game</title>
     <style>
         body { font-family: Arial, sans-serif; }
         h1, h2, #message, #controls { text-align: center; }
         #message { min-height: 1.4em; color: #b00020; }
         #controls button { font-size: 16px; padding: 8px 16px; cursor: pointer; }
+        #invite { text-align: center; }
+        #invite input { width: min(360px, 90%); font-size: 16px; padding: 8px; box-sizing: border-box; }
+        #invite button { font-size: 16px; padding: 8px 16px; cursor: pointer; }
         #promotion button { font-size: 36px; margin: 0 4px; cursor: pointer; }
 
         table.chessboard {
@@ -102,11 +106,14 @@
         }
 
         table.chessboard td {
-            width: 60px;
-            height: 60px;
+            box-sizing: border-box;
+            padding: 0;
+            width: min(60px, 11.5vw);
+            height: min(60px, 11.5vw);
+            line-height: 1;
             text-align: center;
             vertical-align: middle;
-            font-size: 36px;
+            font-size: min(36px, 8vw);
             cursor: pointer;
         }
 
@@ -120,9 +127,14 @@
 <body>
     <h1>Chess Game</h1>
     <h2 id="turn">Loading...</h2>
+    <div id="invite" hidden>
+        <p>Send this link to the other player. They need to be on the same Wi-Fi:</p>
+        <input id="invite-link" aria-label="Invite link" readonly>
+        <button id="copy-link">Copy</button>
+    </div>
     <p id="message" role="status"></p>
     <table class="chessboard"></table>
-    <div id="controls"><button id="new-game">New game</button></div>
+    <div id="controls"><button id="new-game">Restart</button> <button id="home">Home</button></div>
 
     <dialog id="promotion">
         <p>Promote your pawn to:</p>
@@ -130,6 +142,12 @@
     </dialog>
 
     <script>
+        const gameId = {{ game_id|tojson }};
+        const api = `/games/${encodeURIComponent(gameId)}`;
+        // The secret key that proves which color this browser plays
+        const keyName = `chess-key-${gameId}`;
+        let playerKey = null;
+        try { playerKey = localStorage.getItem(keyName); } catch (err) {}
         const table = document.querySelector(".chessboard");
         const message = document.getElementById("message");
         const promotionDialog = document.getElementById("promotion");
@@ -161,7 +179,13 @@
             if (boardState.status === "checkmate") return `Checkmate! ${other} wins`;
             if (boardState.status === "stalemate") return "Stalemate! It's a draw";
             if (boardState.status === "draw") return "Draw: not enough pieces left to checkmate";
-            return `Turn: ${turn}` + (boardState.status === "check" ? " (in check!)" : "");
+            if (boardState.waiting) return "Waiting for the other player...";
+            const check = boardState.status === "check" ? " (in check!)" : "";
+            if (boardState.mode === "online" && boardState.you.length) {
+                const mine = boardState.you.includes(turn);
+                return `You are ${boardState.you[0]}. ${mine ? "Your turn" : "Their turn"}${check}`;
+            }
+            return `Turn: ${turn}${check}` + (boardState.you.length ? "" : " (you are watching)");
         }
 
         // Render board
@@ -169,6 +193,13 @@
             table.innerHTML = "";
             const size = 8;
             document.getElementById("turn").textContent = statusText();
+            const over = ["checkmate", "stalemate", "draw"].includes(boardState.status);
+            document.getElementById("new-game").hidden =
+                !boardState.you.length || (boardState.mode === "online" && !over);
+            document.getElementById("invite").hidden = !boardState.invite;
+            document.getElementById("invite-link").value = boardState.invite || "";
+            // Black sees the board from their own side
+            const flipped = boardState.mode === "online" && boardState.you[0] === "black";
 
             // Prepare empty 8x8 grid
             const grid = Array.from({length:8},()=>Array(8).fill(null));
@@ -182,9 +213,11 @@
             const king = boardState.pieces.find(p=>p.type==="King" && p.color===boardState.turn);
             const checkedKing = inCheck ? king.square : null;
 
-            for(let row=0; row<size; row++){
+            for(let r=0; r<size; r++){
+                const row = flipped ? 7-r : r;
                 const tr = document.createElement("tr");
-                for(let col=0; col<size; col++){
+                for(let c=0; c<size; c++){
+                    const col = flipped ? 7-c : c;
                     const td = document.createElement("td");
                     td.dataset.row = row;
                     td.dataset.col = col;
@@ -211,11 +244,21 @@
             }
         }
 
+        function keyHeader() {
+            return playerKey ? {"X-Player-Key": playerKey} : {};
+        }
+
         // Fetch board from server
         async function fetchBoard() {
             let newState;
             try {
-                const res = await fetch("/state");
+                const res = await fetch(`${api}/state`, {headers: keyHeader()});
+                if (res.status === 404) {
+                    clearInterval(refresh);
+                    document.getElementById("turn").textContent = "This game no longer exists";
+                    message.textContent = "Go to Home to start a new one.";
+                    return;
+                }
                 if (!res.ok) throw new Error(`Server error ${res.status}`);
                 newState = await res.json();
             } catch (err) {
@@ -242,7 +285,7 @@
             try {
                 const res = await fetch(url, {
                     method:"POST",
-                    headers: {"Content-Type":"application/json"},
+                    headers: {"Content-Type":"application/json", ...keyHeader()},
                     body: JSON.stringify(body)
                 });
                 const data = await res.json();
@@ -265,7 +308,7 @@
                 button.setAttribute("aria-label", type);
                 button.addEventListener("click", ()=>{
                     promotionDialog.close();
-                    post("/move", {from, to, promotion: type});
+                    post(`${api}/move`, {from, to, promotion: type});
                 });
                 choices.appendChild(button);
             });
@@ -286,7 +329,7 @@
                 if (mover.type === "Pawn" && (sq[1] === "8" || sq[1] === "1")) {
                     askPromotion(from, sq, mover.color);
                 } else {
-                    post("/move", {from, to: sq});
+                    post(`${api}/move`, {from, to: sq});
                 }
                 return;
             }
@@ -298,6 +341,10 @@
             } else if(piece.color !== boardState.turn){
                 clearSelection();
                 message.textContent = "Not your turn!";
+            } else if(boardState.waiting){
+                message.textContent = "Wait for the other player to join";
+            } else if(!boardState.you.includes(piece.color)){
+                message.textContent = boardState.you.length ? "Not your turn!" : "You are only watching this game";
             } else {
                 selectedPiece = sq;
                 legalMoves = piece.moves; // legal moves come from the server
@@ -306,14 +353,35 @@
         }
 
         document.getElementById("new-game").addEventListener("click", ()=>{
-            if (confirm("Start a new game?")) post("/new", {});
+            if (confirm("Restart the game?")) post(`${api}/restart`, {});
+        });
+        document.getElementById("home").addEventListener("click", ()=>{ location.href = "/"; });
+        document.getElementById("copy-link").addEventListener("click", async ()=>{
+            const input = document.getElementById("invite-link");
+            input.select();
+            // Browsers only allow the clipboard API on localhost or https
+            try { await navigator.clipboard.writeText(input.value); }
+            catch (err) { document.execCommand("copy"); }
+            message.textContent = "Link copied";
         });
 
-        // Initial load
-        fetchBoard();
+        // Take the free color if there is one, then load the board
+        async function start() {
+            try {
+                const res = await fetch(`${api}/join`, {method:"POST", headers: keyHeader()});
+                if (res.ok) {
+                    playerKey = (await res.json()).key;
+                    if (playerKey) {
+                        try { localStorage.setItem(keyName, playerKey); } catch (err) {}
+                    }
+                }
+            } catch (err) {}
+            await fetchBoard();
+        }
 
         // Refresh every 2 seconds for opponent moves
-        setInterval(fetchBoard,2000);
+        const refresh = setInterval(()=>{ if (boardState) fetchBoard(); }, 2000);
+        start();
     </script>
 </body>
 </html>

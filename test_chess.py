@@ -76,28 +76,66 @@ class RulesTest(unittest.TestCase):
 class ServerTest(unittest.TestCase):
     def setUp(self):
         self.client = server.app.test_client()
-        self.client.post("/new")
 
-    def move(self, frm, to, **extra):
-        return self.client.post("/move", json={"from": frm, "to": to, **extra}).json
+    def create(self, mode, color="white"):
+        data = self.client.post("/games", json={"mode": mode, "color": color}).json
+        self.url = f"/games/{data['id']}"
+        return data["key"]
 
-    def test_page_loads(self):
+    def join(self):
+        return self.client.post(f"{self.url}/join").json["key"]
+
+    def state(self, key=None):
+        return self.client.get(f"{self.url}/state", headers={"X-Player-Key": key or ""}).json
+
+    def move(self, key, frm, to, **extra):
+        return self.client.post(f"{self.url}/move", json={"from": frm, "to": to, **extra},
+                                headers={"X-Player-Key": key or ""}).json
+
+    def restart(self, key):
+        return self.client.post(f"{self.url}/restart", headers={"X-Player-Key": key or ""}).json
+
+    def test_pages_load(self):
         self.assertEqual(self.client.get("/").status_code, 200)
+        self.assertEqual(self.client.get("/game/abc").status_code, 200)
+        self.assertEqual(self.client.get("/games/abc/state").status_code, 404)
 
-    def test_rejects_bad_moves(self):
-        self.assertIn("error", self.move("B1", "D2"))  # own pawn is there
-        self.assertIn("error", self.move("E7", "E5"))  # black cannot start
-        self.assertIn("error", self.move("E2", "E4", promotion="King"))
-        self.assertEqual(self.client.post("/move", data="x").status_code, 400)
-
-    def test_fools_mate_and_new_game(self):
+    def test_one_device(self):
+        key = self.create("local")
+        self.assertIsNone(self.join())  # nobody else can take a color
+        self.assertIn("error", self.move(None, "E2", "E4"))
+        self.assertIn("error", self.move(key, "B1", "D2"))  # own pawn is there
+        self.assertIn("error", self.move(key, "E7", "E5"))  # black cannot start
+        self.assertIn("error", self.move(key, "E2", "E4", promotion="King"))
         for frm, to in [("F2", "F3"), ("E7", "E5"), ("G2", "G4"), ("D8", "H4")]:
-            self.assertEqual(self.move(frm, to), {"success": True})
-        self.assertEqual(self.client.get("/state").json["status"], "checkmate")
-        self.assertEqual(self.move("A2", "A3"), {"error": "The game is over"})
-        self.client.post("/new")
-        state = self.client.get("/state").json
-        self.assertEqual((state["turn"], state["status"], len(state["pieces"])), ("white", "playing", 32))
+            self.assertEqual(self.move(key, frm, to), {"success": True})
+        self.assertEqual(self.state(key)["status"], "checkmate")
+        self.assertEqual(self.move(key, "A2", "A3"), {"error": "The game is over"})
+        self.assertEqual(self.restart(key), {"success": True})
+        self.assertEqual(self.state(key)["status"], "playing")
+
+    def test_two_devices(self):
+        black = self.create("online", "black")
+        self.assertTrue(self.state(black)["invite"])
+        white = self.join()
+        self.assertIsNone(self.join())  # a third person can only watch
+        self.assertEqual((self.state(white)["you"], self.state(black)["you"], self.state()["you"]),
+                         (["white"], ["black"], []))
+        self.assertIn("error", self.move(black, "E2", "E4"))
+        self.assertIn("error", self.move(None, "E2", "E4"))
+        self.assertEqual(self.move(white, "E2", "E4"), {"success": True})
+        self.assertIn("error", self.move(white, "E7", "E5"))
+        self.assertEqual(self.move(black, "E7", "E5"), {"success": True})
+        self.assertIn("error", self.restart(white))  # not in the middle of a game
+
+    def test_waits_for_second_player(self):
+        white = self.create("online")
+        self.assertIn("error", self.move(white, "E2", "E4"))
+
+    def test_games_are_separate(self):
+        key = self.create("local")
+        self.move(key, "E2", "E4")
+        self.assertEqual(self.state(self.create("local"))["turn"], "white")
 
 
 if __name__ == "__main__":

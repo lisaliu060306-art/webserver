@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Chess Game</title>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; }
+        section { max-width: 420px; margin: 20px auto; padding: 16px; box-sizing: border-box; background-color: #e6f9e6; }
+        button { font-size: 18px; padding: 10px 20px; margin: 4px; cursor: pointer; }
+        #message { min-height: 1.4em; color: #b00020; }
+    </style>
+</head>
+<body>
+    <h1>Chess Game</h1>
+    <section>
+        <h2>One device</h2>
+        <p>Both players take turns on this screen.</p>
+        <button data-mode="local" data-color="white">Play here</button>
+    </section>
+    <section>
+        <h2>Two devices</h2>
+        <p>Pick your color, then send the other player a link.</p>
+        <button data-mode="online" data-color="white">♔ Play white</button>
+        <button data-mode="online" data-color="black">♚ Play black</button>
+    </section>
+    <p id="message" role="status"></p>
+
+    <script>
+        document.querySelectorAll("button").forEach(button=>{
+            button.addEventListener("click", async ()=>{
+                try {
+                    const res = await fetch("/games", {
+                        method:"POST",
+                        headers: {"Content-Type":"application/json"},
+                        body: JSON.stringify({mode: button.dataset.mode, color: button.dataset.color})
+                    });
+                    const game = await res.json();
+                    localStorage.setItem(`chess-key-${game.id}`, game.key);
+                    location.href = `/game/${game.id}`;
+                } catch (err) {
+                    document.getElementById("message").textContent = "Could not start a game. Is server.py running?";
+                }
+            });
+        });
+    </script>
+</body>
+</html>
