@@ -33,6 +33,7 @@ class Game:
     def restart(self):
         self.board = Board()
         self.turn = WHITE
+        self.last_move = []  # squares to highlight
 
     def status(self):
         return self.board.game_status(Color(self.turn))
@@ -139,6 +140,7 @@ def state(game_id):
         return jsonify({
             "pieces": pieces_list, "turn": game.turn, "status": status,
             "mode": game.mode, "you": mine, "waiting": game.waiting(),
+            "last_move": game.last_move,
             "invite": invite_link(game_id) if mine and game.waiting() else None
         })
 
@@ -175,6 +177,7 @@ def move(game_id):
             return jsonify({"error": "Illegal move!"})
 
         game.board.move_piece(piece, to, promotion)
+        game.last_move = [frm, to]
         game.turn = other_color(piece.color).value
 
     return jsonify({"success": True})

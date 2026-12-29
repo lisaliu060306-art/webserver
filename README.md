@@ -1,62 +1,70 @@
-# Webserver
+# Chess Game
 
-A simple Python webserver that serves HTML pages (`chess.html`, `add.html`) and handles basic HTTP requests.
+A two-player chess game that runs in your browser, built with Python and Flask.
+Play on one screen, or on two devices connected to the same Wi-Fi.
 
-## 🚀 About
+| Main menu | Game |
+| --- | --- |
+| ![Main menu with buttons for one device, two devices and how to play](docs/menu.png) | ![Chess board with a knight selected and its legal moves marked](docs/game.png) |
 
-This project implements a basic webserver using Python.  
-It listens for client connections and serves HTML content, handling different routes based on the request.
+## Start the game
 
-Features:
-- Serves static HTML files (`chess.html`, `add.html`)
-- Simple Python handler for routing and responses
-- Easy to run and extend
+You need Python 3 and Git.
 
-## 🧠 Project Structure
-webserver/
-├── server.py         # Main Python server script
-├── chess.py          # Chess rules (moves, check, checkmate, castling...)
-├── templates/
-│   ├── home.html     # Start page: one device or two devices
-│   └── chess.html    # Chess board page
-├── test_chess.py     # Tests for the chess rules and the server
-├── requirements.txt  # Python packages to install
-├── add.html          # HTML page for add functionality
-└── __pycache__/      # Python cache directory
-## 🚀 About
-This project implements a basic webserver using Python.
-It listens for client connections and serves HTML content, handling different routes based on the request.
-Features:
-Serves static HTML files (chess.html, add.html)
-Simple Python handler for routing and responses
-Easy to run and extend
+```
+git clone -b two-device-play https://github.com/lisaliu060306-art/webserver.git
+cd webserver
+python3 -m pip install -r requirements.txt
+python3 server.py
+```
 
-## 🛠️ Prerequisites
-Python 3 installed
-Terminal or command line access
-▶️ How to Run
-Clone the repository:
-- git clone https://github.com/lisaliu060306-art/webserver.git
-Navigate into the project:
-- cd webserver
-Install Flask:
-- python3 -m pip install -r requirements.txt
-Run the server:
-- python3 server.py
-Open your browser and go to:
-- http://localhost:8000
-You should see the chess board. Click a piece to see its legal moves, then click a yellow square to move.
-- One device: both players take turns on the same screen.
-- Two devices: one player runs the server and sends the invite link. The other player opens it on the same Wi-Fi, with nothing to install.
-Run the tests:
-- python3 -m unittest
+Open http://localhost:8000 and choose how to play. Press Ctrl+C in the terminal to stop.
 
-## 🧩 Technologies Used
-Python – server logic
-HTML – frontend pages
+### One device
 
-## 📈 Future Improvements
-Serve CSS and JS files
-Handle POST requests with form data
-Add logging
-Implement dynamic page templates
+Choose **Play on this device** and take turns on the same screen.
+
+### Two devices
+
+1. Choose **Play on two devices** and pick a color.
+2. Send the invite link to the other player.
+3. They open it in their browser. They don't need to install anything.
+
+Only one person runs the server, and both devices must be on the same Wi-Fi.
+Anyone else who opens the link can watch.
+
+## Features
+
+- Shows the legal moves of the piece you click
+- Castling, en passant and pawn promotion
+- Check, checkmate, stalemate, and a draw when too few pieces are left
+- Captured pieces and the last move are shown
+- Each player can only move their own color, and black sees the board from their own side
+
+## If something goes wrong
+
+- **The invite link does not open:** check that both devices are on the same Wi-Fi. If your
+  computer asks about incoming connections, choose Allow. School and public Wi-Fi often block
+  devices from reaching each other, so try a phone hotspot.
+- **"This game no longer exists":** games are kept in memory, so stopping the server ends them.
+  Start a new one from the main menu.
+- **"Address already in use":** another copy of the server is running. Stop it first.
+
+## Files
+
+```
+server.py             Web server: games, players and moves
+chess.py              Chess rules
+templates/home.html   Main menu
+templates/chess.html  Game page
+test_chess.py         Tests
+add.html              Old practice page, not used by the game
+```
+
+Run the tests with `python3 -m unittest`.
+
+## Not included yet
+
+- A computer opponent
+- Draws by threefold repetition or the 50-move rule
+- Playing over the internet

@@ -91,41 +91,75 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Chess Game</title>
     <style>
-        body { font-family: Arial, sans-serif; }
-        h1, h2, #message, #controls { text-align: center; }
-        #message { min-height: 1.4em; color: #b00020; }
-        #controls button { font-size: 16px; padding: 8px 16px; cursor: pointer; }
-        #invite { text-align: center; }
-        #invite input { width: min(360px, 90%); font-size: 16px; padding: 8px; box-sizing: border-box; }
-        #invite button { font-size: 16px; padding: 8px 16px; cursor: pointer; }
-        #promotion button { font-size: 36px; margin: 0 4px; cursor: pointer; }
-
-        table.chessboard {
-            border-collapse: collapse;
-            margin: 20px auto;
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; min-height: 100vh; color: #f4f1e4;
+            font-family: Arial, sans-serif; text-align: center;
+            background: #17301f;
         }
+        h1, h2 { font-family: Georgia, serif; }
+        [hidden] { display: none !important; }
+        button {
+            font: bold 17px Arial, sans-serif; padding: 12px 22px; cursor: pointer;
+            color: #17301f; background: #f4f1e4; border: 0; border-radius: 6px;
+            box-shadow: 0 4px 0 #0c1b11;
+        }
+        button:hover { background: #ffd95a; }
+        button:active { transform: translateY(3px); box-shadow: 0 1px 0 #0c1b11; }
+        button:focus-visible, a:focus-visible { outline: 3px solid #ffd95a; outline-offset: 3px; }
+        dialog {
+            max-width: min(480px, 92vw); padding: 24px; border: 0; border-radius: 8px;
+            color: #17301f; background: #f4f1e4;
+        }
+        dialog::backdrop { background: rgba(0,0,0,.6); }
+        header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
+        header h1 { margin: 0; font-size: 22px; }
+        header button { font-size: 14px; padding: 8px 14px; }
+        main { --cell: min(68px, 11.8vw, calc((100vh - 270px) / 8)); padding: 0 8px 24px; }
+        @media (max-width: 600px) { main { --cell: 11.8vw; } }
+        #turn { margin: 4px 0; font-size: 24px; }
+        #message { min-height: 1.3em; margin: 4px 0; color: #ffd95a; }
+        #invite { max-width: 480px; margin: 8px auto; padding: 12px; background: #24482f; border-radius: 8px; }
+        #invite p { margin: 0 0 8px; }
+        #invite input { width: min(300px, 60vw); font-size: 16px; padding: 10px; border: 0; border-radius: 6px; }
+        #invite button { font-size: 15px; padding: 10px 16px; }
 
+        .captured {
+            width: calc(var(--cell) * 8); height: 30px; margin: 0 auto;
+            text-align: left; font-size: 22px; line-height: 30px; white-space: nowrap; overflow: hidden;
+        }
+        table.chessboard { border-collapse: collapse; margin: 4px auto; box-shadow: 0 0 0 6px #0c1b11, 0 12px 30px 6px rgba(0,0,0,.5); }
         table.chessboard td {
-            box-sizing: border-box;
-            padding: 0;
-            width: min(60px, 11.5vw);
-            height: min(60px, 11.5vw);
-            line-height: 1;
-            text-align: center;
-            vertical-align: middle;
-            font-size: min(36px, 8vw);
-            cursor: pointer;
+            position: relative; padding: 0; width: var(--cell); height: var(--cell);
+            line-height: 1; vertical-align: middle; font-size: calc(var(--cell) * .78);
+            cursor: pointer; user-select: none;
         }
-
-        table.chessboard .white { background-color: #fff; }
-        table.chessboard .black { background-color: #90EE90; }
-        table.chessboard .highlight { background-color: #FFD700; } /* yellow for legal moves */
-        table.chessboard .selected { background-color: #87CEFA; }
-        table.chessboard .in-check { background-color: #FF7F7F; }
+        table.chessboard .white { background-color: #f1efdc; }
+        table.chessboard .black { background-color: #6da36f; }
+        table.chessboard .last-move { background-color: #d8d67a; }
+        table.chessboard .selected { background-color: #7fc3ea; }
+        table.chessboard .in-check { background-color: #ef6a5e; }
+        /* dot for a legal move, ring for a capture */
+        table.chessboard .highlight::after {
+            content: ""; position: absolute; inset: 35%; border-radius: 50%; background: rgba(20,40,25,.45);
+        }
+        table.chessboard .highlight.capture::after { inset: 4%; background: none; border: 5px solid rgba(20,40,25,.5); }
+        .piece-white { color: #fff; -webkit-text-stroke: 1.5px #1b1b1b; paint-order: stroke fill; }
+        .piece-black { color: #1b1b1b; }
+        .captured .piece-black { -webkit-text-stroke: 1px #f4f1e4; paint-order: stroke fill; }
+        .coord { position: absolute; font: bold 11px Arial, sans-serif; color: #17301f; opacity: .75; pointer-events: none; }
+        .coord.rank { top: 3px; left: 3px; }
+        .coord.file { bottom: 3px; right: 3px; }
+        #controls { margin-top: 18px; }
+        #promotion button { font-size: 40px; line-height: 1; padding: 8px 12px; margin: 4px; background: #6da36f; }
     </style>
 </head>
 <body>
-    <h1>Chess Game</h1>
+    <header>
+        <h1>Chess Game</h1>
+        <button id="home">Main menu</button>
+    </header>
+    <main>
     <h2 id="turn">Loading...</h2>
     <div id="invite" hidden>
         <p>Send this link to the other player. They need to be on the same Wi-Fi:</p>
@@ -133,8 +167,11 @@
         <button id="copy-link">Copy</button>
     </div>
     <p id="message" role="status"></p>
+    <div class="captured" id="captured-top" aria-label="Captured pieces"></div>
     <table class="chessboard"></table>
-    <div id="controls"><button id="new-game">Restart</button> <button id="home">Home</button></div>
+    <div class="captured" id="captured-bottom" aria-label="Captured pieces"></div>
+    <div id="controls"><button id="new-game">Play again</button></div>
+    </main>
 
     <dialog id="promotion">
         <p>Promote your pawn to:</p>
@@ -155,15 +192,37 @@
         let selectedPiece = null;
         let legalMoves = [];
 
-        // Unicode pieces mapping
+        // Same solid shapes for both colors, CSS makes them white or black.
+        // \uFE0E stops phones from drawing the pawn as an emoji.
         const pieceUnicode = {
-            "King": {"white":"♔", "black":"♚"},
-            "Queen":{"white":"♕", "black":"♛"},
-            "Rook":{"white":"♖", "black":"♜"},
-            "Bishop":{"white":"♗", "black":"♝"},
-            "Knight":{"white":"♘", "black":"♞"},
-            "Pawn":{"white":"♙", "black":"♟"}
+            "King":"♚\uFE0E", "Queen":"♛\uFE0E", "Rook":"♜\uFE0E",
+            "Bishop":"♝\uFE0E", "Knight":"♞\uFE0E", "Pawn":"♟\uFE0E"
         };
+        const startCount = {"Queen":1, "Rook":2, "Bishop":2, "Knight":2, "Pawn":8};
+
+        function pieceElement(type, color) {
+            const span = document.createElement("span");
+            span.className = `piece-${color}`;
+            span.textContent = pieceUnicode[type];
+            return span;
+        }
+
+        // Show the pieces of one color that are no longer on the board
+        function renderCaptured(id, color) {
+            const box = document.getElementById(id);
+            box.innerHTML = "";
+            const mine = boardState.pieces.filter(p=>p.color===color);
+            const count = type => mine.filter(p=>p.type===type).length;
+            // Every extra queen, rook, bishop or knight used to be a pawn
+            let promoted = 0;
+            for (const type of ["Queen","Rook","Bishop","Knight"]) {
+                promoted += Math.max(0, count(type) - startCount[type]);
+            }
+            for (const type in startCount) {
+                const missing = startCount[type] - count(type) - (type === "Pawn" ? promoted : 0);
+                for (let i=0; i<missing; i++) box.appendChild(pieceElement(type, color));
+            }
+        }
 
         // Map chess squares to row,col
         function squareToIndex(square) {
@@ -194,6 +253,7 @@
             const size = 8;
             document.getElementById("turn").textContent = statusText();
             const over = ["checkmate", "stalemate", "draw"].includes(boardState.status);
+            document.getElementById("new-game").textContent = over ? "Play again" : "Restart";
             document.getElementById("new-game").hidden =
                 !boardState.you.length || (boardState.mode === "online" && !over);
             document.getElementById("invite").hidden = !boardState.invite;
@@ -205,8 +265,11 @@
             const grid = Array.from({length:8},()=>Array(8).fill(null));
             boardState.pieces.forEach(p=>{
                 const [row,col] = squareToIndex(p.square);
-                grid[row][col] = pieceUnicode[p.type][p.color];
+                grid[row][col] = p;
             });
+
+            renderCaptured("captured-top", flipped ? "black" : "white");
+            renderCaptured("captured-bottom", flipped ? "white" : "black");
 
             // Square of the king that is in check, if any
             const inCheck = ["check", "checkmate"].includes(boardState.status);
@@ -236,7 +299,17 @@
                         td.classList.add("in-check");
                     }
 
-                    td.textContent = grid[row][col] || "";
+                    if (boardState.last_move.includes(td.dataset.square)) {
+                        td.classList.add("last-move");
+                    }
+                    const piece = grid[row][col];
+                    if (piece) {
+                        td.appendChild(pieceElement(piece.type, piece.color));
+                        td.classList.add("capture");
+                    }
+                    // Numbers down the left side, letters along the bottom
+                    if (c === 0) td.insertAdjacentHTML("beforeend", `<span class="coord rank">${8-row}</span>`);
+                    if (r === 7) td.insertAdjacentHTML("beforeend", `<span class="coord file">${"abcdefgh"[col]}</span>`);
                     td.addEventListener("click", cellClick);
                     tr.appendChild(td);
                 }
@@ -256,7 +329,7 @@
                 if (res.status === 404) {
                     clearInterval(refresh);
                     document.getElementById("turn").textContent = "This game no longer exists";
-                    message.textContent = "Go to Home to start a new one.";
+                    message.textContent = "Go to the main menu to start a new one.";
                     return;
                 }
                 if (!res.ok) throw new Error(`Server error ${res.status}`);
@@ -303,7 +376,7 @@
             choices.innerHTML = "";
             ["Queen","Rook","Bishop","Knight"].forEach(type=>{
                 const button = document.createElement("button");
-                button.textContent = pieceUnicode[type][color];
+                button.appendChild(pieceElement(type, color));
                 button.title = type;
                 button.setAttribute("aria-label", type);
                 button.addEventListener("click", ()=>{
